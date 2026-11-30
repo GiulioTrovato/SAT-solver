@@ -9,7 +9,7 @@
 #define TRUE 1
 #define FALSE 0
 
-//-------------------LEGGO MENU----------------------
+//------------------- READ MENU ----------------------
 
 typedef struct Dish {
 	char name[50];
@@ -23,7 +23,7 @@ uint32_t hash1(const char *str) {
 	uint32_t hash = 5381;
 	int c;
 	while ((c = *str++))
-		hash = ((hash << 5) + hash) + c; // è come fare hash * 33 + c
+		hash = ((hash << 5) + hash) + c; // same as hash * 33 + c
 	return hash;
 }
 
@@ -62,7 +62,7 @@ void read_all() {
 	input_pos = 0;
 }
 
-// ritorna il separatore dopo la parola (' ', '\n', o '\0' se finito)
+// returns the separator after the word (' ', '\n', or '\0' at end of input)
 char next_word(char *out) {
 	while (input_pos < input_len && input[input_pos] == ' ')
 		input_pos++;
@@ -92,7 +92,7 @@ int read_menu(){
 	return count;
 }
 
-//-----------------WATC LIST-------------
+//----------------- WATCH LISTS -------------
 
 typedef struct { 
 	int ci; 
@@ -125,7 +125,7 @@ void wl_clear(WList *v) {
 	v->size = 0; 
 }
 
-//-------------------CLAUSOLE----------------------
+//------------------- CLAUSES ----------------------
 
 typedef struct {
 	int *dishes;
@@ -146,7 +146,7 @@ static inline int dish_pol(int l) {
 	return l & 1; 
 }
 
-//------------------LEGGO VINCOLI--------------------
+//------------------ READ CONSTRAINTS --------------------
 
 int read_employees(){
 	char dish[50];
@@ -183,7 +183,7 @@ int read_employees(){
 	return n;
 }
 
-//------------------HEAP-------------------------
+//------------------ HEAP -------------------------
 
 double *activity;
 double var_inc = 1.0;
@@ -245,11 +245,11 @@ static inline int heap_pop(void) {
 	return top;
 }
 
-//----------------STATO SOLVER---------------------
+//---------------- SOLVER STATE ---------------------
 
 int8_t *val;
-int *var_level;     // livello decisione quando assegnata
-int *var_reason;    // clausola che ha forzato (-1 se è decisione)
+int *var_level;     // decision level at which the variable was assigned
+int *var_reason;    // clause that forced the assignment (-1 for a decision)
 WList *wlist;
 
 typedef struct { 
@@ -261,7 +261,7 @@ int history_size;
 int *dec_start;
 int dlevel;
 
-// per analisi conflitto
+// for conflict analysis
 char *seen;
 int *learnt_buf;
 
@@ -289,7 +289,7 @@ static inline void add_dish(int var, int value, int reason) {
 //----------- RESET ----------------------
 
 int reset(int k) {
-	// resetto assegnamenti e heap
+	// reset assignments and heap
 	for (int i = 0; i < tot_dishes; i++) {
 		val[i] = UNASSIGNED;
 		var_level[i] = -1;
@@ -304,7 +304,7 @@ int reset(int k) {
 	history_size = 0;
 	dlevel = 0;
 
-	// prime k clausole originali
+	// first k original clauses
 	for (int i = 0; i < k; i++) {
 		Employee *c = &employees[i];
 		if (c->size == 1) {
@@ -323,7 +323,7 @@ int reset(int k) {
 			wl_add(&wlist[c->dishes[1]], i, c->dishes[0]);
 		}
 	}
-	// clausole imparate
+	// learned clauses
 	for (int i = num_original; i < num_employees; i++) {
 		Employee *c = &employees[i];
 		if (c->size == 1) {
@@ -345,8 +345,8 @@ int reset(int k) {
 	return 1;
 }
 
-//----------DECISIONI FORZATE SUI PIATTI----------------
-// ritorna indice clausola in conflitto, o -1 se ok
+//---------- UNIT PROPAGATION ----------------
+// returns the index of a conflicting clause, or -1 if there is none
 
 int force_dishes(int *q) {
 	while (*q < history_size) {
@@ -386,7 +386,7 @@ int force_dishes(int *q) {
 				continue;
 			}
 
-			if (is_false(olit)) return ci; // conflitto
+			if (is_false(olit)) return ci; // conflict
 
 			add_dish(dish_id(olit), dish_pol(olit) ? FALSE : TRUE, ci);
 			i++;
@@ -395,7 +395,7 @@ int force_dishes(int *q) {
 	return -1;
 }
 
-//-----------ANALISI CONFLITTO----------------
+//----------- CONFLICT ANALYSIS ----------------
 
 static inline void dish_confl(int var) {
 	activity[var] += var_inc;
@@ -407,7 +407,7 @@ int analyze(int confl, int *learnt, int *bt_level) {
 	int lsize = 0;
 	*bt_level = 0;
 
-	// parto dalla clausola del conflitto
+	// start from the conflicting clause
 	Employee *c = &employees[confl];
 	for (int j = 0; j < c->size; j++) {
 		int var = dish_id(c->dishes[j]);
@@ -422,7 +422,7 @@ int analyze(int confl, int *learnt, int *bt_level) {
 		}
 	}
 
-	// risalgo history fino all'ultima 'decisione libera'
+	// walk back along the trail until only one current-level literal is left (first UIP)
 	int idx = history_size - 1;
 	while (counter > 1) {
 		while (!seen[history[idx].var]) idx--;
@@ -450,22 +450,22 @@ int analyze(int confl, int *learnt, int *bt_level) {
 		idx--;
 	}
 
-	// trovo ultimo seen nel history
+	// find the last marked variable on the trail
 	while (!seen[history[idx].var]) idx--;
 	int free_dec_dish = history[idx].var;
 
-	// il letterale imparato è la NEGAZIONE di come era assegnato
+	// the learned literal is the NEGATION of the current assignment
 	int free_dec_id = get_dish_wl_id(free_dec_dish, history[idx].v == TRUE ? 1 : 0);
 	learnt[lsize++] = free_dec_id;
 
-	// pulisco seen
+	// clear the seen marks
 	for (int i = 0; i < lsize; i++) seen[dish_id(learnt[i])] = 0;
 
 	int tmp = learnt[0];
 	learnt[0] = learnt[lsize - 1];
 	learnt[lsize - 1] = tmp;
 
-	// il piatto col livello piu' alto va in posizione 1 (per watch)
+	// the literal with the highest level goes to position 1 (second watch)
 	if (lsize > 2) {
 		int max_lvl = -1, max_idx = 1;
 		for (int i = 1; i < lsize; i++) {
@@ -479,7 +479,7 @@ int analyze(int confl, int *learnt, int *bt_level) {
 		}
 	}
 
-	// decadimento
+	// activity decay
 	var_inc *= (1.0 / 0.95);
 	if (var_inc > 1e100) {
 		for (int i = 0; i < tot_dishes; i++) activity[i] *= 1e-100;
@@ -491,7 +491,7 @@ int analyze(int confl, int *learnt, int *bt_level) {
 
 //----------- BACKJUMP ----------------
 
-//come un backtrack, ma salto più variabli alo stesso momento
+// like backtracking, but undoes several decision levels at once
 void backjump(int bt_level, int *q) {
 	int target = dec_start[bt_level];
 	for (int i = history_size - 1; i >= target; i--) {
@@ -506,7 +506,7 @@ void backjump(int bt_level, int *q) {
 	*q = target;
 }
 
-//-----------CLAUSOLA IMPARATA----------------
+//----------- LEARNED CLAUSE ----------------
 
 void add_learnt_dish(int *dishes, int size) {
 	if (num_employees == employees_cap) {
@@ -539,7 +539,7 @@ int choose_dish() {
 	return -1;
 }
 
-//-----------------SOLVER e RESTART---------------------
+//----------------- SOLVER AND RESTARTS ---------------------
 
 static int luby(int i) {
 	int k = 1;
@@ -549,7 +549,7 @@ static int luby(int i) {
 }
 
 int solve(int k) {
-	// libero clausole apprese da solve() precedenti
+	// free the clauses learned by previous solve() calls
 	for (int i = num_original; i < num_employees; i++) free(employees[i].dishes);
 	num_employees = num_original;
 
@@ -564,7 +564,7 @@ int solve(int k) {
 
 		while (1) {
 			if (confl != -1) {
-				if (dlevel == 0) return 0; // non soddisfacibile
+				if (dlevel == 0) return 0; // unsatisfiable
 				conflicts++;
 
 				int bt_level;
@@ -578,7 +578,7 @@ int solve(int k) {
 				continue;
 			}
 			int v = choose_dish();
-			if (v == -1) return 1; // soddisfatto
+			if (v == -1) return 1; // satisfied
 			dec_start[dlevel++] = history_size;
 			add_dish(v, TRUE, -1);
 			confl = force_dishes(&q);
@@ -597,7 +597,7 @@ int main(void) {
 	num_original = read_employees();
 	num_employees = num_original;
 
-	// alloco strutture solver
+	// allocate solver structures
 	val = malloc(tot_dishes * sizeof(int8_t));
 	var_level = malloc(tot_dishes * sizeof(int));
 	var_reason = malloc(tot_dishes * sizeof(int));
@@ -606,16 +606,16 @@ int main(void) {
 	history = malloc(tot_dishes * sizeof(H_Step));
 	dec_start = malloc((tot_dishes + 1) * sizeof(int));
 
-	// heap e priorità di scelta piatti
+	// heap and branching priorities
 	activity = calloc(tot_dishes, sizeof(double));
 	heap = malloc(tot_dishes * sizeof(int));
 	heap_pos = malloc(tot_dishes * sizeof(int));
 
-	// analisi conflitti
+	// conflict analysis
 	seen = calloc(tot_dishes, sizeof(char));
 	learnt_buf = malloc(tot_dishes * sizeof(int));
 
-	// attività iniziale = frequenza
+	// initial activity = literal frequency
 	for (int i = 0; i < num_original; i++)
 		for (int j = 0; j < employees[i].size; j++)
 			activity[dish_id(employees[i].dishes[j])] += 1.0;
