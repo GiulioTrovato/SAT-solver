@@ -1,7 +1,5 @@
 # Impossible Catering: a CDCL SAT solver in C
 
-Final project for *Algoritmi e Principi dell'Informatica / Algoritmi e Strutture Dati* at Politecnico di Milano (A.Y. 2025/26). Grade: **30/30 cum laude**.
-
 ## Problem
 
 A company caterer offers a menu of dishes. Each employee states a preference as a disjunction of dishes to include or exclude (for example, "pasta OR NOT fish"). The task is to decide whether one menu can satisfy every employee at once. This is Boolean satisfiability (CNF-SAT).
